@@ -39,9 +39,13 @@ export const FhirServerContext = createContext<
 const FhirServerContextProvider = (props: { children: ReactNode }) => {
   const { children } = props;
 
+  // Token endpoints are persisted in session storage alongside the token
+  // responses, so a full page reload (e.g. the redirect round trip when
+  // authorising against the secondary server) doesn't leave a stored token
+  // with no endpoint to refresh it against.
   const [tokenEndpoints, setTokenEndpoints] = useState<
     Record<string, string | null>
-  >({});
+  >(retrieveStoredTokenEndpoints());
   const [tokenResponses, setTokenResponses] = useState<
     Record<string, TokenResponse | null>
   >(retrieveStoredTokenResponse());
@@ -63,6 +67,7 @@ const FhirServerContextProvider = (props: { children: ReactNode }) => {
       setTokenEndpoints((prevState) => {
         const endpoints = { ...prevState };
         endpoints[baseUrl] = token_endpoint;
+        storeTokenEndpoints(endpoints);
         return endpoints;
       }),
     setTokenResponse: (accessTokenResponse) => {
@@ -141,6 +146,29 @@ function retrieveStoredTokenResponse() {
     }
   }
   return tokenResponses;
+}
+
+const TOKEN_ENDPOINTS_STORAGE_KEY = "tokenEndpoints";
+
+function retrieveStoredTokenEndpoints(): Record<string, string | null> {
+  try {
+    const stored = sessionStorage.getItem(TOKEN_ENDPOINTS_STORAGE_KEY);
+    return stored ? JSON.parse(stored) : {};
+  } catch {
+    return {};
+  }
+}
+
+function storeTokenEndpoints(endpoints: Record<string, string | null>) {
+  try {
+    sessionStorage.setItem(
+      TOKEN_ENDPOINTS_STORAGE_KEY,
+      JSON.stringify(endpoints)
+    );
+  } catch {
+    // Session storage unavailable: the endpoint is still held in memory and
+    // the refresh logic can rediscover it from smart-configuration.
+  }
 }
 
 export default FhirServerContextProvider;
